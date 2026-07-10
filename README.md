@@ -1,9 +1,9 @@
 # Active Directory Home Lab
 
 *Built a Windows domain from scratch in a virtual lab — domain controller,
-users, Group Policy, PowerShell onboarding automation, and a domain-joined
-client — including four real troubleshooting scenarios resolved via command
-line.*
+users, Group Policy, PowerShell onboarding automation, a domain-joined client,
+and a group-controlled file share — including six real troubleshooting
+scenarios resolved via command line.*
 
 **In this repo:**
 - [`scripts/New-LabUsers.ps1`](scripts/New-LabUsers.ps1) — bulk user onboarding from CSV
@@ -105,6 +105,35 @@ Stop` + `try/catch` so "Created" is only reported on success, and a per-row
 sanity echo. Lesson: automation must comply with the policies you enforce — and
 report failure honestly.
 
+### 5. Read-only users could write to a "read-only" share
+Built a departmental file share (`Staff-Users` = Read, `IT-Admins` = Modify via
+NTFS), but a Staff test user created and edited files with no pushback. **Root
+cause:** the folder **inherited default ACEs from the drive root** — the
+built-in `Users` group carried a hidden "Special" entry (*Create files / write
+data*), and NTFS grants the union of every matching ACE, so the inherited row
+silently overrode the explicit read-only design (CREATOR OWNER then gave the
+user full control of files she created). **Fix:** Advanced Security → disable
+inheritance → convert to explicit → removed the `Users` entries. Re-test:
+Staff read-only ✅, IT modify ✅. Lesson: on any folder with a deliberate ACL,
+cut inheritance from the drive root — the default `Users` ACEs grant
+create/write to all authenticated users.
+
+Bonus find from the same exercise: a security group that existed in ADUC but
+was unresolvable by PowerShell (`Cannot find an object with identity`) — its
+**SamAccountName had been typo'd at creation** (`IT-Adnubs` vs display name
+`IT-Admins`); identity lookups match SamAccountName, not display name. Fixed
+with `Set-ADGroup -SamAccountName`.
+
+### 6. Account lockout that the user would never report as "locked out"
+Discovered the fresh domain's **lockout threshold was 0** (unlimited password
+guesses) — set it to 5 via Default Domain Policy. Testing it, the Windows 11
+login screen showed only *"Invalid credentials, delaying next attempt…"* — the
+client-side anti-hammering throttle, which **masks the domain lockout message**.
+Verified server-side (`Get-ADUser -Properties LockedOut, badPwdCount` →
+`LockedOut: True` at exactly 5), found it with `Search-ADAccount -LockedOut`,
+cleared it with `Unlock-ADAccount`, confirmed clean login. Lesson: users report
+"login is being weird," not "I'm locked out" — always verify on the DC.
+
 ## Skills demonstrated
 - Windows Server 2022 install & configuration; static IP / DNS fundamentals
 - Active Directory Domain Services: forest/domain creation, OUs, users, groups
@@ -114,12 +143,22 @@ report failure honestly.
   join, first-login onboarding flow
 - PowerShell administration: `Install-ADDSForest`, `Set-DnsClientServerAddress`,
   `New-ADUser` scripting, `Get-ADUser`/`Get-ADDomain`, `changepk`
+- File-server security: share vs NTFS permission layers, ACL/ACE design,
+  inheritance hardening, group-based access control
+- Account support: password resets, lockout policy, `Search-ADAccount` /
+  `Unlock-ADAccount`, disable/enable workflow
 - Judgment calls: bridged-network trade-offs, why *not* to run DHCP on a live LAN
 - Documentation: every session, decision, and fix logged as it happened
 
+## Also built since the initial write-up
+- **Departmental file share** (`\\DC01\DeptFiles`) — share layer wide, NTFS
+  doing the real control: `Staff-Users` = Read, `IT-Admins` = Modify, verified
+  from the client as both roles (see scenario 5 for the hardening it took)
+- **Account lockout policy** — threshold 5 via Default Domain Policy (see
+  scenario 6)
+
 ## What's next
-- File share with group-based NTFS permissions (`IT-Admins` vs `Staff`)
-- Break/fix drills: account disable/unlock, password resets
+- Map the file share as a network drive via GPO
 - Second DC for redundancy; RSAT administration from the client
 
 ---
