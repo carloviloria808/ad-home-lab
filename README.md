@@ -2,8 +2,8 @@
 
 *Built a Windows domain from scratch in a virtual lab — domain controller,
 users, Group Policy, PowerShell onboarding automation, a domain-joined client,
-and a group-controlled file share — including six real troubleshooting
-scenarios resolved via command line.*
+a group-controlled file share, and GPO-deployed remote support — including
+seven real troubleshooting scenarios resolved via command line.*
 
 **In this repo:**
 - [`scripts/New-LabUsers.ps1`](scripts/New-LabUsers.ps1) — bulk user onboarding from CSV
@@ -134,6 +134,22 @@ Verified server-side (`Get-ADUser -Properties LockedOut, badPwdCount` →
 cleared it with `Unlock-ADAccount`, confirmed clean login. Lesson: users report
 "login is being weird," not "I'm locked out" — always verify on the DC.
 
+### 7. GPO-deployed RDP that wouldn't connect (0x204)
+Rolled out Remote Desktop to workstations the enterprise way — a **Workstations
+OU** (the default Computers container can't take GPO links) with a GPO enabling
+the RDS listener plus predefined firewall rules — but `mstsc` failed with
+error 0x204. Diagnosed layer by layer: DNS resolved correctly (ping timeout was
+a red herring — Windows blocks ICMP by default); the registry *appeared* to
+show RDP disabled, but that was the **local** value — Group Policy writes to
+`HKLM\SOFTWARE\Policies\...` and overrides it; the GPMC **Settings report**
+proved the GPO's contents were correct, meaning the client had applied a stale
+version of the GPO from before the settings were finished. `gpupdate /force`
+pulled the completed policy: listener enabled, `netstat` LISTENING on 3389,
+ActiveStore firewall rules live (GPO rules don't appear in default
+`Get-NetFirewallRule` queries — use `-PolicyStore ActiveStore`), and the RDP
+session connected. Lessons: "GPO applied" ≠ "current version applied," and
+policy-managed settings live in the Policies hive, not the local one.
+
 ## Skills demonstrated
 - Windows Server 2022 install & configuration; static IP / DNS fundamentals
 - Active Directory Domain Services: forest/domain creation, OUs, users, groups
@@ -156,6 +172,10 @@ cleared it with `Unlock-ADAccount`, confirmed clean login. Lesson: users report
   from the client as both roles (see scenario 5 for the hardening it took)
 - **Account lockout policy** — threshold 5 via Default Domain Policy (see
   scenario 6)
+
+## Also built since the initial write-up (cont.)
+- **Remote support via RDP** — Workstations OU + GPO enabling the RDS listener
+  and firewall rules; remote sessions from the DC to the client (scenario 7)
 
 ## What's next
 - Map the file share as a network drive via GPO
