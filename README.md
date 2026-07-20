@@ -7,6 +7,7 @@ seven real troubleshooting scenarios resolved via command line.*
 
 **In this repo:**
 - [`scripts/New-LabUsers.ps1`](scripts/New-LabUsers.ps1) — bulk user onboarding from CSV
+- [`scripts/Get-StaleAccounts.ps1`](scripts/Get-StaleAccounts.ps1) — stale/never-logged-in account audit → CSV
 - [`docs/ad-glossary.md`](docs/ad-glossary.md) — plain-English AD glossary
 - [`docs/why-and-when.md`](docs/why-and-when.md) — why each step matters + the real-world scenario it maps to
 
@@ -176,6 +177,11 @@ policy-managed settings live in the Policies hive, not the local one.
 ## Also built since the initial write-up (cont.)
 - **Remote support via RDP** — Workstations OU + GPO enabling the RDS listener
   and firewall rules; remote sessions from the DC to the client (scenario 7)
+- **AD Recycle Bin** — enabled forest-wide; drilled delete → `Restore-ADObject`
+  with OU placement and group memberships verified intact
+- **Stale-account auditing** — [`Get-StaleAccounts.ps1`](scripts/Get-StaleAccounts.ps1)
+  reports enabled accounts never logged in / dormant past a threshold (with the
+  lastLogonTimestamp replication caveat documented)
 
 ## What's next
 - Map the file share as a network drive via GPO
